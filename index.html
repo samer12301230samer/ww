@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة شدى هاند</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <style>
+        .card {
+            width: 80px;
+            height: 120px;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            transition: transform 0.3s;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 8px;
+            font-weight: bold;
+        }
+        .card:hover {
+            transform: translateY(-10px);
+        }
+        .card.selected {
+            transform: translateY(-20px);
+            box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+        }
+        .card.red {
+            background-color: white;
+            color: #e53e3e;
+            border: 1px solid #e2e8f0;
+        }
+        .card.black {
+            background-color: white;
+            color: #2d3748;
+            border: 1px solid #e2e8f0;
+        }
+        .card-back {
+            background: linear-gradient(45deg, #3182ce, #2c5282);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .game-table {
+            background: radial-gradient(ellipse at center, #2a9d8f 0%, #1d6b5f 100%);
+            min-height: 500px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            position: relative;
+        }
+        .player-area {
+            position: absolute;
+            width: 300px;
+            height: 150px;
+            background-color: rgba(255,255,255,0.1);
+            border-radius: 10px;
+            padding: 10px;
+            backdrop-filter: blur(5px);
+        }
+        .player-area.bottom {
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        .player-area.top {
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        .notification {
+            animation: slideIn 0.5s ease-out;
+        }
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        .flip-card {
+            perspective: 1000px;
+        }
+        .flip-card-inner {
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+        .flip-card.flipped .flip-card-inner {
+            transform: rotateY(180deg);
+        }
+        .flip-card-front, .flip-card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden;
+            backface-visibility: hidden;
+        }
+        .flip-card-back {
+            transform: rotateY(180deg);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+    <!-- شاشة تسجيل الدخول -->
+    <div id="loginScreen" class="min-h-screen flex items-center justify-center bg-gradient-to-r from-blue-500 to-purple-600 p-4">
+        <div class="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
+            <h1 class="text-3xl font-bold text-center text-gray-800 mb-8">لعبة شدى هاند</h1>
+            <div class="mb-6">
+                <label for="username" class="block text-gray-700 mb-2">اسم المستخدم</label>
+                <input type="text" id="username" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="أدخل اسم المستخدم">
+            </div>
+            <button id="loginBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-300">
+                دخول
+            </button>
+            <div id="loginError" class="mt-4 text-red-500 text-center hidden"></div>
+        </div>
+    </div>
+
+    <!-- الشاشة الرئيسية بعد تسجيل الدخول -->
+    <div id="mainScreen" class="hidden min-h-screen bg-gray-100">
+        <!-- شريط التنقل -->
+        <nav class="bg-white shadow-md">
+            <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+                <h1 class="text-xl font-bold text-gray-800">لعبة شدى هاند</h1>
+                <div class="flex items-center">
+                    <span id="currentUser" class="ml-4 text-gray-700"></span>
+                    <button id="logoutBtn" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg transition duration-300">
+                        خروج
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <div class="container mx-auto px-4 py-8">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- قائمة المتصلين -->
+                <div class="bg-white rounded-xl shadow-md p-6">
+                    <h2 class="text-xl font-bold text-gray-800 mb-4">المتصلون</h2>
+                    <div id="onlineUsers" class="space-y-3">
+                        <!-- سيتم ملؤها ديناميكيًا -->
+                    </div>
+                </div>
+
+                <!-- منطقة اللعبة -->
+                <div class="lg:col-span-2">
+                    <div id="gameArea" class="bg-white rounded-xl shadow-md p-6">
+                        <div id="waitingArea" class="text-center py-12">
+                            <i class="fas fa-handshake text-6xl text-blue-500 mb-4"></i>
+                            <h2 class="text-2xl font-bold text-gray-800 mb-4">مرحباً بك في لعبة شدى هاند</h2>
+                            <p class="text-gray-600 mb-6">اختر لاعباً من قائمة المتصلين لدعوته للعب</p>
+                        </div>
+
+                        <div id="gameTable" class="hidden game-table p-6">
+                            <!-- منطقة اللاعب العلوي -->
+                            <div class="player-area top">
+                                <div class="flex justify-between items-center mb-2">
+                                    <span id="opponentName" class="text-white font-bold"></span>
+                                    <span id="opponentScore" class="text-white">النقاط: 0</span>
+                                </div>
+                                <div id="opponentCards" class="flex justify-center space-x-2">
+                                    <!-- سيتم ملؤها ديناميكيًا -->
+                                </div>
+                            </div>
+
+                            <!-- منطقة منتصف الطاولة -->
+                            <div class="flex justify-center items-center my-24">
+                                <div id="middleArea" class="flex space-x-8">
+                                    <div id="playerPlayedCard" class="flip-card w-20 h-28">
+                                        <!-- سيتم ملؤها ديناميكيًا -->
+                                    </div>
+                                    <div id="opponentPlayedCard" class="flip-card w-20 h-28">
+                                        <!-- سيتم ملؤها ديناميكيًا -->
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- منطقة اللاعب السفلي -->
+                            <div class="player-area bottom">
+                                <div class="flex justify-between items-center mb-2">
+                                    <span id="playerName" class="text-white font-bold"></span>
+                                    <span id="playerScore" class="text-white">النقاط: 0</span>
+                                </div>
+                                <div id="playerCards" class="flex justify-center space-x-2">
+                                    <!-- سيتم ملؤها ديناميكيًا -->
+                                </div>
+                                <div class="mt-4 text-center">
+                                    <span id="roundInfo" class="text-white font-bold">الجولة: 1/7</span>
+                                    <button id="playCardBtn" class="ml-4 bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg transition duration-300">
+                                        لعب البطاقة
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="gameResult" class="hidden text-center py-12">
+                            <h2 class="text-3xl font-bold text-gray-800 mb-4">نتيجة اللعبة</h2>
+                            <div id="resultDetails" class="text-xl text-gray-700 mb-6">
+                                <!-- سيتم ملؤها ديناميكيًا -->
+                            </div>
+                            <button id="newGameBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition duration-300">
+                                لعبة جديدة
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة الإشعارات -->
+    <div id="notificationArea" class="fixed top-4 left-4 z-50 space-y-3">
+        <!-- سيتم ملؤها ديناميكيًا -->
+    </div>
+
+    <!-- نافذة الدعوة -->
+    <div id="inviteModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl shadow-xl p-8 w-full max-w-md">
+            <h3 class="text-xl font-bold text-gray-800 mb-4">دعوة للعب</h3>
+            <p id="inviteMessage" class="text-gray-700 mb-6"></p>
+            <div class="flex justify-end space-x-4">
+                <button id="rejectInviteBtn" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg transition duration-300">
+                    رفض
+                </button>
+                <button id="acceptInviteBtn" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg transition duration-300">
+                    قبول
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // إعداد Firebase
+        const firebaseConfig = {
+            apiKey: "AIzaSyBAg1lDi1bJJ2XOw5AESXWAWEZMqD9fs1Y",
+            authDomain: "sam1-325fc.firebaseapp.com",
+            databaseURL: "https://sam1-325fc-default-rtdb.firebaseio.com",
+            projectId: "sam1-325fc",
+            storageBucket: "sam1-325fc.firebasestorage.app",
+            messagingSenderId: "1028507001776",
+            appId: "1:1028507001776:web:7b758b6753497b6bdeac75",
+            measurementId: "G-RT2BTPY1ZS"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        // المتغيرات العامة
+        let currentUser = null;
+        let currentGame = null;
+        let selectedCard = null;
+        let playerCards = [];
+        let opponentCards = [];
+        let playerScore = 0;
+        let opponentScore = 0;
+        let currentRound = 1;
+        const totalRounds = 7;
+
+        // عناصر DOM
+        const loginScreen = document.getElementById('loginScreen');
+        const mainScreen = document.getElementById('mainScreen');
+        const usernameInput = document.getElementById('username');
+        const loginBtn = document.getElementById('loginBtn');
+        const logoutBtn = document.getElementById('logoutBtn');
+        const loginError = document.getElementById('loginError');
+        const currentUserSpan = document.getElementById('currentUser');
+        const onlineUsersDiv = document.getElementById('onlineUsers');
+        const waitingArea = document.getElementById('waitingArea');
+        const gameTable = document.getElementById('gameTable');
+        const gameResult = document.getElementById('gameResult');
+        const newGameBtn = document.getElementById('newGameBtn');
+        const playCardBtn = document.getElementById('playCardBtn');
+        const inviteModal = document.getElementById('inviteModal');
+        const inviteMessage = document.getElementById('inviteMessage');
+        const acceptInviteBtn = document.getElementById('acceptInviteBtn');
+        const rejectInviteBtn = document.getElementById('rejectInviteBtn');
+        const notificationArea = document.getElementById('notificationArea');
+
+        // أحداث تسجيل الدخول
+        loginBtn.addEventListener('click', login);
+        logoutBtn.addEventListener('click', logout);
+        newGameBtn.addEventListener('click', newGame);
+        playCardBtn.addEventListener('click', playSelectedCard);
+        acceptInviteBtn.addEventListener('click', acceptInvite);
+        rejectInviteBtn.addEventListener('click', rejectInvite);
+
+        // دالة تسجيل الدخول
+        function login() {
+            const username = usernameInput.value.trim();
+            if (!username) {
+                showLoginError('الرجاء إدخال اسم المستخدم');
+                return;
+            }
+
+            // إنشاء معرف فريد للمستخدم
+            const userId = 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+            
+            currentUser = {
+                id: userId,
+                name: username,
+                online: true,
+                lastSeen: Date.now()
+            };
+            
+            // حفظ المستخدم في قاعدة البيانات
+            database.ref('users/' + currentUser.id).set(currentUser)
+                .then(() => {
+                    // إظهار الشاشة الرئيسية
+                    showMainScreen();
+                    
+                    // الاستماع لتغييرات المستخدمين
+                    listenForUsers();
+                    
+                    // الاستماع للدعوات
+                    listenForInvites();
+                    
+                    // الاستماع للألعاب
+                    listenForGames();
+                    
+                    // تحديث حالة المستخدم بشكل دوري
+                    updateUserStatus();
+                })
+                .catch(error => {
+                    showLoginError('فشل تسجيل الدخول: ' + error.message);
+                });
+        }
+
+        // تحديث حالة المستخدم بشكل دوري
+        function updateUserStatus() {
+            if (currentUser) {
+                database.ref('users/' + currentUser.id).update({
+                    lastSeen: Date.now()
+                });
+                
+                setTimeout(updateUserStatus, 30000); // تحديث كل 30 ثانية
+            }
+        }
+
+        // دالة تسجيل الخروج
+        function logout() {
+            if (currentUser) {
+                // تحديث حالة المستخدم في قاعدة البيانات
+                database.ref('users/' + currentUser.id).update({
+                    online: false,
+                    lastSeen: Date.now()
+                });
+                
+                // إعادة تعيين المتغيرات
+                currentUser = null;
+                currentGame = null;
+                selectedCard = null;
+                playerCards = [];
+                opponentCards = [];
+                playerScore = 0;
+                opponentScore = 0;
+                currentRound = 1;
+                
+                // إظهار شاشة تسجيل الدخول
+                showLoginScreen();
+            }
+        }
+
+        // إظهار شاشة تسجيل الدخول
+        function showLoginScreen() {
+            loginScreen.classList.remove('hidden');
+            mainScreen.classList.add('hidden');
+            usernameInput.value = '';
+            loginError.classList.add('hidden');
+        }
+
+        // إظهار الشاشة الرئيسية
+        function showMainScreen() {
+            loginScreen.classList.add('hidden');
+            mainScreen.classList.remove('hidden');
+            currentUserSpan.textContent = currentUser.name;
+            showWaitingArea();
+        }
+
+        // إظهار رسالة خطأ في تسجيل الدخول
+        function showLoginError(message) {
+            loginError.textContent = message;
+            loginError.classList.remove('hidden');
+        }
+
+        // الاستماع لتغييرات المستخدمين
+        function listenForUsers() {
+            database.ref('users').on('value', snapshot => {
+                onlineUsersDiv.innerHTML = '';
+                
+                if (snapshot.exists()) {
+                    const users = snapshot.val();
+                    const now = Date.now();
+                    
+                    for (const userId in users) {
+                        const user = users[userId];
+                        
+                        // التحقق من أن المستخدم متصل (آخر نشاط منذ أقل من دقيقة)
+                        const isActive = (now - user.lastSeen) < 60000;
+                        
+                        if (isActive && user.id !== currentUser.id) {
+                            const userDiv = document.createElement('div');
+                            userDiv.className = 'flex justify-between items-center bg-gray-100 rounded-lg p-3';
+                            
+                            const userInfo = document.createElement('div');
+                            userInfo.className = 'flex items-center';
+                            
+                            const statusIndicator = document.createElement('div');
+                            statusIndicator.className = 'w-3 h-3 bg-green-500 rounded-full ml-2';
+                            
+                            const userName = document.createElement('span');
+                            userName.className = 'font-medium';
+                            userName.textContent = user.name;
+                            
+                            userInfo.appendChild(statusIndicator);
+                            userInfo.appendChild(userName);
+                            
+                            const inviteBtn = document.createElement('button');
+                            inviteBtn.className = 'bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded-lg transition duration-300';
+                            inviteBtn.textContent = 'دعوة';
+                            inviteBtn.addEventListener('click', () => inviteUser(user));
+                            
+                            userDiv.appendChild(userInfo);
+                            userDiv.appendChild(inviteBtn);
+                            onlineUsersDiv.appendChild(userDiv);
+                        }
+                    }
+                }
+            });
+        }
+
+        // دعوة مستخدم للعب
+        function inviteUser(user) {
+            const inviteId = database.ref('invites').push().key;
+            const invite = {
+                id: inviteId,
+                from: currentUser,
+                to: user,
+                status: 'pending',
+                timestamp: Date.now()
+            };
+            
+            database.ref('invites/' + inviteId).set(invite);
+            
+            showNotification(`تم إرسال دعوة إلى ${user.name}`, 'success');
+            
+            // الاستماع لرد المستخدم
+            database.ref('invites/' + inviteId).on('value', snapshot => {
+                if (snapshot.exists()) {
+                    const updatedInvite = snapshot.val();
+                    
+                    if (updatedInvite.status === 'accepted') {
+                        showNotification(`قبل ${user.name} الدعوة`, 'success');
+                        startGame(user);
+                    } else if (updatedInvite.status === 'rejected') {
+                        showNotification(`رفض ${user.name} الدعوة`, 'error');
+                    }
+                    
+                    // إزالة المستمع بعد الرد
+                    database.ref('invites/' + inviteId).off();
+                }
+            });
+        }
+
+        // الاستماع للدعوات
+        function listenForInvites() {
+            database.ref('invites').on('child_added', snapshot => {
+                const invite = snapshot.val();
+                
+                if (invite.to.id === currentUser.id && invite.status === 'pending') {
+                    showInviteModal(invite);
+                }
+            });
+        }
+
+        // إظهار نافذة الدعوة
+        function showInviteModal(invite) {
+            inviteMessage.textContent = `${invite.from.name} يدعوك للعب شدى هاند`;
+            inviteModal.classList.remove('hidden');
+            
+            acceptInviteBtn.onclick = () => {
+                database.ref('invites/' + invite.id).update({
+                    status: 'accepted'
+                });
+                inviteModal.classList.add('hidden');
+                startGame(invite.from);
+            };
+        }
+
+        // قبول الدعوة
+        function acceptInvite() {
+            // سيتم التعامل معها في showInviteModal
+        }
+
+        // رفض الدعوة
+        function rejectInvite() {
+            inviteModal.classList.add('hidden');
+        }
+
+        // بدء اللعبة
+        function startGame(opponent) {
+            currentGame = {
+                player1: currentUser,
+                player2: opponent,
+                status: 'playing',
+                currentRound: 1,
+                player1Score: 0,
+                player2Score: 0
+            };
+            
+            const gameId = database.ref('games').push().key;
+            currentGame.id = gameId;
+            
+            database.ref('games/' + gameId).set(currentGame);
+            
+            // إعداد اللعبة
+            setupGame(opponent);
+            
+            // الاستماع لتغييرات اللعبة
+            listenForGameChanges(gameId);
+        }
+
+        // إعداد اللعبة
+        function setupGame(opponent) {
+            waitingArea.classList.add('hidden');
+            gameTable.classList.remove('hidden');
+            gameResult.classList.add('hidden');
+            
+            // تعيين أسماء اللاعبين
+            document.getElementById('playerName').textContent = currentUser.name;
+            document.getElementById('opponentName').textContent = opponent.name;
+            
+            // تعيين النقاط
+            document.getElementById('playerScore').textContent = 'النقاط: 0';
+            document.getElementById('opponentScore').textContent = 'النقاط: 0';
+            
+            // تعيين الجولة
+            document.getElementById('roundInfo').textContent = `الجولة: 1/${totalRounds}`;
+            
+            // إنشاء وتوزيع البطاقات
+            createAndDealCards();
+        }
+
+        // إنشاء وتوزيع البطاقات
+        function createAndDealCards() {
+            playerCards = [];
+            opponentCards = [];
+            
+            // إنشاء مجموعة البطاقات
+            const suits = ['♠', '♥', '♦', '♣'];
+            const ranks = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+            const deck = [];
+            
+            for (const suit of suits) {
+                for (const rank of ranks) {
+                    deck.push({
+                        suit: suit,
+                        rank: rank,
+                        value: getCardValue(rank),
+                        color: (suit === '♥' || suit === '♦') ? 'red' : 'black'
+                    });
+                }
+            }
+            
+            // خلط البطاقات
+            for (let i = deck.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [deck[i], deck[j]] = [deck[j], deck[i]];
+            }
+            
+            // توزيع البطاقات
+            for (let i = 0; i < 7; i++) {
+                playerCards.push(deck[i]);
+                opponentCards.push(deck[i + 7]);
+            }
+            
+            // عرض البطاقات
+            displayPlayerCards();
+            displayOpponentCards();
+        }
+
+        // الحصول على قيمة البطاقة
+        function getCardValue(rank) {
+            if (rank === 'A') return 14;
+            if (rank === 'K') return 13;
+            if (rank === 'Q') return 12;
+            if (rank === 'J') return 11;
+            return parseInt(rank);
+        }
+
+        // عرض بطاقات اللاعب
+        function displayPlayerCards() {
+            const playerCardsDiv = document.getElementById('playerCards');
+            playerCardsDiv.innerHTML = '';
+            
+            playerCards.forEach((card, index) => {
+                const cardDiv = document.createElement('div');
+                cardDiv.className = `card ${card.color}`;
+                cardDiv.dataset.index = index;
+                
+                const topRank = document.createElement('div');
+                topRank.textContent = card.rank;
+                
+                const centerSuit = document.createElement('div');
+                centerSuit.className = 'text-2xl text-center';
+                centerSuit.textContent = card.suit;
+                
+                const bottomRank = document.createElement('div');
+                bottomRank.className = 'transform rotate-180';
+                bottomRank.textContent = card.rank;
+                
+                cardDiv.appendChild(topRank);
+                cardDiv.appendChild(centerSuit);
+                cardDiv.appendChild(bottomRank);
+                
+                cardDiv.addEventListener('click', () => selectCard(index));
+                
+                playerCardsDiv.appendChild(cardDiv);
+            });
+        }
+
+        // عرض بطاقات الخصم
+        function displayOpponentCards() {
+            const opponentCardsDiv = document.getElementById('opponentCards');
+            opponentCardsDiv.innerHTML = '';
+            
+            opponentCards.forEach(() => {
+                const cardDiv = document.createElement('div');
+                cardDiv.className = 'card card-back';
+                
+                const cardIcon = document.createElement('i');
+                cardIcon.className = 'fas fa-question text-2xl';
+                
+                cardDiv.appendChild(cardIcon);
+                opponentCardsDiv.appendChild(cardDiv);
+            });
+        }
+
+        // اختيار بطاقة
+        function selectCard(index) {
+            // إلغاء تحديد البطاقة السابقة
+            const cards = document.querySelectorAll('#playerCards .card');
+            cards.forEach(card => card.classList.remove('selected'));
+            
+            // تحديد البطاقة الجديدة
+            cards[index].classList.add('selected');
+            selectedCard = index;
+        }
+
+        // لعب البطاقة المحددة
+        function playSelectedCard() {
+            if (selectedCard === null) {
+                showNotification('الرجاء اختيار بطاقة', 'error');
+                return;
+            }
+            
+            const card = playerCards[selectedCard];
+            
+            // عرض البطاقة في منطقة اللعب
+            const playerPlayedCardDiv = document.getElementById('playerPlayedCard');
+            playerPlayedCardDiv.innerHTML = '';
+            
+            const flipCard = document.createElement('div');
+            flipCard.className = 'flip-card w-20 h-28 flipped';
+            
+            const flipCardInner = document.createElement('div');
+            flipCardInner.className = 'flip-card-inner';
+            
+            const flipCardFront = document.createElement('div');
+            flipCardFront.className = 'flip-card-front card card-back';
+            
+            const cardIcon = document.createElement('i');
+            cardIcon.className = 'fas fa-question text-2xl';
+            flipCardFront.appendChild(cardIcon);
+            
+            const flipCardBack = document.createElement('div');
+            flipCardBack.className = 'flip-card-back card';
+            flipCardBack.classList.add(card.color);
+            
+            const topRank = document.createElement('div');
+            topRank.textContent = card.rank;
+            
+            const centerSuit = document.createElement('div');
+            centerSuit.className = 'text-2xl text-center';
+            centerSuit.textContent = card.suit;
+            
+            const bottomRank = document.createElement('div');
+            bottomRank.className = 'transform rotate-180';
+            bottomRank.textContent = card.rank;
+            
+            flipCardBack.appendChild(topRank);
+            flipCardBack.appendChild(centerSuit);
+            flipCardBack.appendChild(bottomRank);
+            
+            flipCardInner.appendChild(flipCardFront);
+            flipCardInner.appendChild(flipCardBack);
+            flipCard.appendChild(flipCardInner);
+            playerPlayedCardDiv.appendChild(flipCard);
+            
+            // إزالة البطاقة من يد اللاعب
+            playerCards.splice(selectedCard, 1);
+            displayPlayerCards();
+            selectedCard = null;
+            
+            // تحديث اللعبة في قاعدة البيانات
+            if (currentGame) {
+                const isPlayer1 = currentGame.player1.id === currentUser.id;
+                const playerKey = isPlayer1 ? 'player1Card' : 'player2Card';
+                
+                database.ref('games/' + currentGame.id).update({
+                    [playerKey]: card,
+                    [playerKey + 'Played']: true
+                });
+            }
+            
+            // محاكاة لعب الخصم (في تطبيق حقيقي، سيتم الاستماع للتغييرات في قاعدة البيانات)
+            setTimeout(() => {
+                playOpponentCard();
+            }, 1500);
+        }
+
+        // لعب بطاقة الخصم
+        function playOpponentCard() {
+            if (opponentCards.length === 0) return;
+            
+            // اختيار بطاقة عشوائية من الخصم
+            const randomIndex = Math.floor(Math.random() * opponentCards.length);
+            const card = opponentCards[randomIndex];
+            
+            // عرض البطاقة في منطقة اللعب
+            const opponentPlayedCardDiv = document.getElementById('opponentPlayedCard');
+            opponentPlayedCardDiv.innerHTML = '';
+            
+            const flipCard = document.createElement('div');
+            flipCard.className = 'flip-card w-20 h-28 flipped';
+            
+            const flipCardInner = document.createElement('div');
+            flipCardInner.className = 'flip-card-inner';
+            
+            const flipCardFront = document.createElement('div');
+            flipCardFront.className = 'flip-card-front card card-back';
+            
+            const cardIcon = document.createElement('i');
+            cardIcon.className = 'fas fa-question text-2xl';
+            flipCardFront.appendChild(cardIcon);
+            
+            const flipCardBack = document.createElement('div');
+            flipCardBack.className = 'flip-card-back card';
+            flipCardBack.classList.add(card.color);
+            
+            const topRank = document.createElement('div');
+            topRank.textContent = card.rank;
+            
+            const centerSuit = document.createElement('div');
+            centerSuit.className = 'text-2xl text-center';
+            centerSuit.textContent = card.suit;
+            
+            const bottomRank = document.createElement('div');
+            bottomRank.className = 'transform rotate-180';
+            bottomRank.textContent = card.rank;
+            
+            flipCardBack.appendChild(topRank);
+            flipCardBack.appendChild(centerSuit);
+            flipCardBack.appendChild(bottomRank);
+            
+            flipCardInner.appendChild(flipCardFront);
+            flipCardInner.appendChild(flipCardBack);
+            flipCard.appendChild(flipCardInner);
+            opponentPlayedCardDiv.appendChild(flipCard);
+            
+            // إزالة البطاقة من يد الخصم
+            opponentCards.splice(randomIndex, 1);
+            displayOpponentCards();
+            
+            // تحديث اللعبة في قاعدة البيانات
+            if (currentGame) {
+                const isPlayer1 = currentGame.player1.id === currentUser.id;
+                const playerKey = isPlayer1 ? 'player2Card' : 'player1Card';
+                
+                database.ref('games/' + currentGame.id).update({
+                    [playerKey]: card,
+                    [playerKey + 'Played']: true
+                });
+            }
+            
+            // تقييم الجولة
+            setTimeout(() => {
+                evaluateRound();
+            }, 1500);
+        }
+
+        // تقييم الجولة
+        function evaluateRound() {
+            const playerPlayedCard = document.querySelector('#playerPlayedCard .flip-card-back');
+            const opponentPlayedCard = document.querySelector('#opponentPlayedCard .flip-card-back');
+            
+            const playerCardValue = parseInt(playerPlayedCard.querySelector('.transform').textContent) || 
+                                   (playerPlayedCard.querySelector('.transform').textContent === 'A' ? 14 :
+                                    playerPlayedCard.querySelector('.transform').textContent === 'K' ? 13 :
+                                    playerPlayedCard.querySelector('.transform').textContent === 'Q' ? 12 :
+                                    playerPlayedCard.querySelector('.transform').textContent === 'J' ? 11 : 0);
+            
+            const opponentCardValue = parseInt(opponentPlayedCard.querySelector('.transform').textContent) || 
+                                     (opponentPlayedCard.querySelector('.transform').textContent === 'A' ? 14 :
+                                      opponentPlayedCard.querySelector('.transform').textContent === 'K' ? 13 :
+                                      opponentPlayedCard.querySelector('.transform').textContent === 'Q' ? 12 :
+                                      opponentPlayedCard.querySelector('.transform').textContent === 'J' ? 11 : 0);
+            
+            if (playerCardValue > opponentCardValue) {
+                playerScore++;
+                document.getElementById('playerScore').textContent = `النقاط: ${playerScore}`;
+                showNotification('فزت بهذه الجولة!', 'success');
+            } else if (playerCardValue < opponentCardValue) {
+                opponentScore++;
+                document.getElementById('opponentScore').textContent = `النقاط: ${opponentScore}`;
+                showNotification('خسرت هذه الجولة', 'error');
+            } else {
+                showNotification('تعادل!', 'info');
+            }
+            
+            // تحديث اللعبة في قاعدة البيانات
+            if (currentGame) {
+                const isPlayer1 = currentGame.player1.id === currentUser.id;
+                
+                database.ref('games/' + currentGame.id).update({
+                    player1Score: isPlayer1 ? playerScore : opponentScore,
+                    player2Score: isPlayer1 ? opponentScore : playerScore,
+                    currentRound: currentRound
+                });
+            }
+            
+            // الانتقال للجولة التالية أو إنهاء اللعبة
+            currentRound++;
+            
+            if (currentRound <= totalRounds && playerCards.length > 0 && opponentCards.length > 0) {
+                document.getElementById('roundInfo').textContent = `الجولة: ${currentRound}/${totalRounds}`;
+                
+                // مسح منطقة اللعب
+                setTimeout(() => {
+                    document.getElementById('playerPlayedCard').innerHTML = '';
+                    document.getElementById('opponentPlayedCard').innerHTML = '';
+                }, 2000);
+            } else {
+                endGame();
+            }
+        }
+
+        // إنهاء اللعبة
+        function endGame() {
+            gameTable.classList.add('hidden');
+            gameResult.classList.remove('hidden');
+            
+            const resultDetails = document.getElementById('resultDetails');
+            
+            if (playerScore > opponentScore) {
+                resultDetails.innerHTML = `
+                    <p class="text-green-600 font-bold text-2xl mb-2">مبروك! فزت في اللعبة</p>
+                    <p>نقاطك: ${playerScore}</p>
+                    <p>نقاط الخصم: ${opponentScore}</p>
+                `;
+            } else if (playerScore < opponentScore) {
+                resultDetails.innerHTML = `
+                    <p class="text-red-600 font-bold text-2xl mb-2">للأسف، خسرت في اللعبة</p>
+                    <p>نقاطك: ${playerScore}</p>
+                    <p>نقاط الخصم: ${opponentScore}</p>
+                `;
+            } else {
+                resultDetails.innerHTML = `
+                    <p class="text-blue-600 font-bold text-2xl mb-2">تعادل!</p>
+                    <p>نقاطك: ${playerScore}</p>
+                    <p>نقاط الخصم: ${opponentScore}</p>
+                `;
+            }
+            
+            // تحديث اللعبة في قاعدة البيانات
+            if (currentGame) {
+                database.ref('games/' + currentGame.id).update({
+                    status: 'finished',
+                    winner: playerScore > opponentScore ? currentUser.id : 
+                            playerScore < opponentScore ? currentGame.player1.id === currentUser.id ? currentGame.player2.id : currentGame.player1.id : null
+                });
+            }
+        }
+
+        // لعبة جديدة
+        function newGame() {
+            playerScore = 0;
+            opponentScore = 0;
+            currentRound = 1;
+            selectedCard = null;
+            
+            showWaitingArea();
+        }
+
+        // إظهار منطقة الانتظار
+        function showWaitingArea() {
+            waitingArea.classList.remove('hidden');
+            gameTable.classList.add('hidden');
+            gameResult.classList.add('hidden');
+        }
+
+        // الاستماع لتغييرات اللعبة
+        function listenForGameChanges(gameId) {
+            database.ref('games/' + gameId).on('value', snapshot => {
+                if (snapshot.exists()) {
+                    const game = snapshot.val();
+                    
+                    // تحديث حالة اللعبة
+                    if (game.status === 'finished') {
+                        endGame();
+                    }
+                }
+            });
+        }
+
+        // الاستماع للألعاب
+        function listenForGames() {
+            database.ref('games').on('child_added', snapshot => {
+                const game = snapshot.val();
+                
+                // إذا كان المستخدم هو أحد اللاعبين في اللعبة
+                if ((game.player1.id === currentUser.id || game.player2.id === currentUser.id) && game.status === 'playing') {
+                    currentGame = game;
+                    
+                    // تحديد الخصم
+                    const opponent = game.player1.id === currentUser.id ? game.player2 : game.player1;
+                    
+                    // إعداد اللعبة
+                    setupGame(opponent);
+                }
+            });
+        }
+
+        // إظهار الإشعارات
+        function showNotification(message, type) {
+            const notification = document.createElement('div');
+            notification.className = `notification p-4 rounded-lg shadow-lg text-white ${
+                type === 'success' ? 'bg-green-500' : 
+                type === 'error' ? 'bg-red-500' : 
+                'bg-blue-500'
+            }`;
+            
+            const notificationText = document.createElement('p');
+            notificationText.textContent = message;
+            
+            const closeBtn = document.createElement('button');
+            closeBtn.className = 'ml-2 text-white hover:text-gray-200';
+            closeBtn.innerHTML = '<i class="fas fa-times"></i>';
+            closeBtn.addEventListener('click', () => {
+                notification.remove();
+            });
+            
+            notification.appendChild(notificationText);
+            notification.appendChild(closeBtn);
+            notificationArea.appendChild(notification);
+            
+            // إزالة الإشعار تلقائيًا بعد 5 ثوانٍ
+            setTimeout(() => {
+                notification.remove();
+            }, 5000);
+        }
+
+        // التحقق من وجود جلسة مستخدم محفوظة عند تحميل الصفحة
+        window.addEventListener('load', () => {
+            const savedUser = localStorage.getItem('currentUser');
+            if (savedUser) {
+                try {
+                    currentUser = JSON.parse(savedUser);
+                    
+                    // التحقق من أن المستخدم لا يزال نشطًا في قاعدة البيانات
+                    database.ref('users/' + currentUser.id).once('value').then(snapshot => {
+                        if (snapshot.exists()) {
+                            const user = snapshot.val();
+                            const now = Date.now();
+                            
+                            // إذا كان المستخدم نشطًا (آخر نشاط منذ أقل من دقيقة)
+                            if ((now - user.lastSeen) < 60000) {
+                                showMainScreen();
+                                listenForUsers();
+                                listenForInvites();
+                                listenForGames();
+                                updateUserStatus();
+                            } else {
+                                // المستخدم غير نشط، مسح الجلسة
+                                localStorage.removeItem('currentUser');
+                                showLoginScreen();
+                            }
+                        } else {
+                            // المستخدم غير موجود، مسح الجلسة
+                            localStorage.removeItem('currentUser');
+                            showLoginScreen();
+                        }
+                    }).catch(error => {
+                        console.error('Error fetching user data:', error);
+                        localStorage.removeItem('currentUser');
+                        showLoginScreen();
+                    });
+                } catch (error) {
+                    console.error('Error parsing saved user:', error);
+                    localStorage.removeItem('currentUser');
+                    showLoginScreen();
+                }
+            } else {
+                showLoginScreen();
+            }
+        });
+
+        // حفظ حالة المستخدم عند تسجيل الدخول
+        const originalShowMainScreen = showMainScreen;
+        showMainScreen = function() {
+            originalShowMainScreen();
+            if (currentUser) {
+                localStorage.setItem('currentUser', JSON.stringify(currentUser));
+            }
+        };
+
+        // مسح حالة المستخدم عند تسجيل الخروج
+        const originalLogout = logout;
+        logout = function() {
+            originalLogout();
+            localStorage.removeItem('currentUser');
+        };
+    </script>
+</body>
+</html>
